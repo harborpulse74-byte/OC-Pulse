@@ -102,6 +102,7 @@ export function LogSightingModal({
       source: 'Manual Sighting (Tablet)',
       notes: notes.trim(),
       isDemo: false,
+      origin: 'manual',
     };
 
     onSave(newEvent);

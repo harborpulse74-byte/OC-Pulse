@@ -3,6 +3,7 @@ import type {
   CustomStreamSlot,
   EventCategory,
   MapTileConfig,
+  OfficialPortalLink,
   ScannerAgencyStatus,
   SightingPreset,
   CivicEvent,
@@ -222,6 +223,44 @@ export const DEFAULT_CUSTOM_SLOTS: CustomStreamSlot[] = [
     description: 'General audio URL tester stored locally on this tablet only.',
     url: '',
     formatHint: 'MP3 or HLS (.m3u8)',
+  },
+];
+
+export const OFFICIAL_LOCAL_PORTALS: OfficialPortalLink[] = [
+  {
+    id: 'nbpd-dashboard',
+    name: 'Newport Beach PD Calls for Service',
+    coverage: 'Newport Beach · Refreshes every 10 min',
+    note: 'Official city dashboard (14-day calls map; blocks direct cross-origin API fetches).',
+    url: 'https://nbgis.newportbeachca.gov/gispub/Dashboards/',
+  },
+  {
+    id: 'cmpd-viewer',
+    name: 'Costa Mesa PD Incident Viewer',
+    coverage: 'Costa Mesa · Official map',
+    note: 'Full city GIS viewer backing the live Costa Mesa feed above.',
+    url: 'https://apps.costamesaca.gov/gismaps1/index.html?appid=906826b049794ca493700acc0f2e91ac',
+  },
+  {
+    id: 'irvine-pd',
+    name: 'Irvine PD Crime Map Portal',
+    coverage: 'Irvine · LexisNexis portal',
+    note: 'Official Irvine PD public crime mapping & advisory portal.',
+    url: 'https://irvinepd.gov/',
+  },
+  {
+    id: 'caltrans-quickmap',
+    name: 'Caltrans QuickMap',
+    coverage: 'Orange County · Live cameras & CHP',
+    note: 'Official state traffic map with live freeway cameras and CHP incidents.',
+    url: 'https://quickmap.dot.ca.gov/',
+  },
+  {
+    id: 'pulsepoint',
+    name: 'PulsePoint Respond',
+    coverage: 'Orange County Fire / EMS',
+    note: 'Live Fire & EMS dispatch feed for participating OC agencies.',
+    url: 'https://web.pulsepoint.org/',
   },
 ];
 

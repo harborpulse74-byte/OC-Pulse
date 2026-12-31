@@ -1,8 +1,9 @@
-import type { CivicEvent, CustomStreamSlot, MapStyleId } from '../types';
+import type { CivicEvent, CustomStreamSlot, LiveFeedCache, MapStyleId } from '../types';
 import { DEFAULT_CUSTOM_SLOTS, buildDemoEvents } from '../data/seed';
 
 const STORAGE_KEYS = {
   events: 'civicpulse_oc_events_v1',
+  liveCache: 'civicpulse_oc_live_cache_v1',
   streams: 'civicpulse_oc_streams_v1',
   scratchpad: 'civicpulse_oc_scratchpad_v1',
   mapStyle: 'civicpulse_oc_map_style_v1',
@@ -15,27 +16,42 @@ export function loadEvents(): CivicEvent[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed;
+        // Keep only personal/demo events here; live feed events are cached separately
+        return parsed.filter((e: CivicEvent) => e.origin !== 'live');
       }
-    }
-    const alreadySeeded = window.localStorage.getItem(STORAGE_KEYS.seeded);
-    if (!alreadySeeded) {
-      const demo = buildDemoEvents();
-      saveEvents(demo);
-      window.localStorage.setItem(STORAGE_KEYS.seeded, '1');
-      return demo;
     }
     return [];
   } catch {
-    return buildDemoEvents();
+    return [];
   }
 }
 
 export function saveEvents(events: CivicEvent[]): void {
   try {
-    window.localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(events));
+    const localOnly = events.filter((e) => e.origin !== 'live');
+    window.localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(localOnly));
   } catch {
     // Ignore storage quota errors in restricted browsing modes
+  }
+}
+
+export function loadLiveCache(): LiveFeedCache | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEYS.liveCache);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LiveFeedCache;
+    if (!parsed || !Array.isArray(parsed.events)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLiveCache(cache: LiveFeedCache): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEYS.liveCache, JSON.stringify(cache));
+  } catch {
+    // Ignore storage quota errors
   }
 }
 
@@ -98,10 +114,10 @@ export function saveMapStyle(style: MapStyleId): void {
   }
 }
 
-export function resetAllLocalData(): CivicEvent[] {
-  const demo = buildDemoEvents();
+export function resetAllLocalData(): void {
   try {
-    window.localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(demo));
+    window.localStorage.setItem(STORAGE_KEYS.events, JSON.stringify([]));
+    window.localStorage.removeItem(STORAGE_KEYS.liveCache);
     window.localStorage.setItem(STORAGE_KEYS.streams, JSON.stringify(DEFAULT_CUSTOM_SLOTS));
     window.localStorage.setItem(STORAGE_KEYS.scratchpad, '');
     window.localStorage.setItem(STORAGE_KEYS.mapStyle, 'carto-dark');
@@ -109,7 +125,10 @@ export function resetAllLocalData(): CivicEvent[] {
   } catch {
     // Ignore storage errors
   }
-  return demo;
+}
+
+export function loadSampleDemoEvents(): CivicEvent[] {
+  return buildDemoEvents(Date.now()).map((e) => ({ ...e, origin: 'demo' }));
 }
 
 export function formatRelativeTime(timestamp: number, now: number = Date.now()): string {
@@ -137,13 +156,15 @@ export function formatFullTimestamp(timestamp: number): string {
 export function exportLogsAsJson(
   events: CivicEvent[],
   scratchpad: string,
-  includeDemo: boolean
+  includeAll: boolean
 ): number {
-  const exportedEvents = includeDemo ? events : events.filter((e) => !e.isDemo);
+  const exportedEvents = includeAll
+    ? events
+    : events.filter((e) => !e.isDemo && e.origin !== 'live');
   const payload = {
     app: 'CivicPulse OC',
     exportedAt: new Date().toISOString(),
-    scope: includeDemo ? 'all-events-and-scratchpad' : 'my-logs-only',
+    scope: includeAll ? 'all-events-and-scratchpad' : 'my-logs-only',
     count: exportedEvents.length,
     logs: exportedEvents.map((e) => ({
       ...e,
@@ -157,7 +178,7 @@ export function exportLogsAsJson(
   const anchor = document.createElement('a');
   const dateStamp = new Date().toISOString().slice(0, 10);
   anchor.href = url;
-  anchor.download = `civicpulse-oc-${includeDemo ? 'all' : 'my-logs'}-${dateStamp}.json`;
+  anchor.download = `civicpulse-oc-${includeAll ? 'all' : 'my-logs'}-${dateStamp}.json`;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);

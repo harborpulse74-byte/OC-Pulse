@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Download, RotateCcw, Trash2, X } from 'lucide-react';
-import type { MapStyleId } from '../types';
+import { Download, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
+import type { FeedSourceStatus, MapStyleId } from '../types';
 import { MAP_TILE_CONFIGS } from '../data/seed';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -9,9 +9,12 @@ interface SettingsModalProps {
   onClose: () => void;
   userLogCount: number;
   demoEventCount: number;
+  feedStatuses: FeedSourceStatus[];
+  isRefreshingFeeds: boolean;
+  onRefreshFeeds: () => void;
   mapStyle: MapStyleId;
   onMapStyleChange: (style: MapStyleId) => void;
-  onExportLogs: (includeDemo: boolean) => number;
+  onExportLogs: (includeAll: boolean) => number;
   onClearDemoData: () => void;
   onRestoreDemoData: () => void;
   onResetAll: () => void;
@@ -22,6 +25,9 @@ export function SettingsModal({
   onClose,
   userLogCount,
   demoEventCount,
+  feedStatuses,
+  isRefreshingFeeds,
+  onRefreshFeeds,
   mapStyle,
   onMapStyleChange,
   onExportLogs,
@@ -34,10 +40,10 @@ export function SettingsModal({
 
   if (!isOpen) return null;
 
-  const handleExport = (includeDemo: boolean) => {
-    const count = onExportLogs(includeDemo);
+  const handleExport = (includeAll: boolean) => {
+    const count = onExportLogs(includeAll);
     setExportMessage(
-      count === 0 && !includeDemo
+      count === 0 && !includeAll
         ? 'Exported JSON (0 personal logs + scratchpad).'
         : `Downloaded JSON with ${count} ${count === 1 ? 'entry' : 'entries'} and scratchpad.`
     );
@@ -63,7 +69,7 @@ export function SettingsModal({
               Settings &amp; Data
             </h2>
             <p className="text-xs text-slate-400">
-              Local-only prototype · No account or external backend required.
+              Client-side live public feeds + local storage. No account required.
             </p>
           </div>
           <button
@@ -80,8 +86,55 @@ export function SettingsModal({
         </div>
 
         <div className="civic-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          {/* App Install (PWA) */}
+          {/* Live Data Sources status */}
           <section>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-200">Live Public Data Sources</h3>
+              <button
+                type="button"
+                onClick={onRefreshFeeds}
+                disabled={isRefreshingFeeds}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-3 text-xs font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isRefreshingFeeds ? 'animate-spin text-sky-400' : ''}`} />
+                Refresh Now
+              </button>
+            </div>
+            <ul className="mt-2 divide-y divide-slate-800/80 rounded-xl border border-slate-800 bg-[#0d141c]">
+              {feedStatuses.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-medium text-slate-200">{s.label}</div>
+                    <div className="text-[11px] text-slate-500">{s.coverage}</div>
+                  </div>
+                  <span
+                    className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                      s.status === 'ok'
+                        ? 'text-emerald-300'
+                        : s.status === 'error'
+                          ? 'text-red-300'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    {s.status === 'ok'
+                      ? `${s.count} items`
+                      : s.status === 'loading'
+                        ? 'Syncing…'
+                        : s.status === 'error'
+                          ? 'Unavailable'
+                          : 'Pending'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+              Newport Beach PD and Irvine PD do not expose open CORS JSON feeds directly to static
+              browsers; direct links to their official portals are in the Event Feed tab.
+            </p>
+          </section>
+
+          {/* App Install (PWA) */}
+          <section className="border-t border-slate-800 pt-4">
             <h3 className="text-xs font-semibold text-slate-200">Install as Tablet App</h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
               Run CivicPulse OC fullscreen with its own home-screen icon and cached offline shell.
@@ -111,7 +164,7 @@ export function SettingsModal({
                 onClick={() => handleExport(true)}
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800/70 px-4 text-xs font-semibold text-slate-100 hover:bg-slate-700 whitespace-nowrap"
               >
-                Export All + Demo
+                Export All Events
               </button>
             </div>
             {exportMessage && (
@@ -145,7 +198,7 @@ export function SettingsModal({
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/70 px-3.5 text-xs font-semibold text-slate-100 hover:bg-slate-700"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Restore 12 Demo Events
+                  Load Sample Demo Events
                 </button>
               )}
 
@@ -163,7 +216,7 @@ export function SettingsModal({
                     onClick={() => {
                       onResetAll();
                       setConfirmReset(false);
-                      setExportMessage('Local data reset to defaults.');
+                      setExportMessage('Local data cleared.');
                     }}
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-red-600 px-3.5 text-xs font-semibold text-white hover:bg-red-500"
                   >
@@ -204,13 +257,6 @@ export function SettingsModal({
                 );
               })}
             </div>
-          </section>
-
-          {/* Device note */}
-          <section className="border-t border-slate-800 pt-4 text-xs leading-relaxed text-slate-400">
-            Layout is tuned for the 8.7&quot; Galaxy Tab A11 display (1340×800 landscape split 60/40
-            and 800×1340 portrait split 55/45) with high-contrast dark surfaces and 44px minimum
-            touch targets.
           </section>
         </div>
 

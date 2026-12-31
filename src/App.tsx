@@ -19,28 +19,34 @@ import type {
   CityFilter,
   CivicEvent,
   CustomStreamSlot,
+  FeedSourceStatus,
+  FireCallEntry,
   MapStyleId,
   SideTab,
   TimeFilter,
+  WeatherAlert,
 } from './types';
 import {
   CITY_COORDS,
   TRI_CITY_CENTER,
   TRI_CITY_DEFAULT_ZOOM,
-  buildDemoEvents,
 } from './data/seed';
 import {
   exportLogsAsJson,
   loadCustomStreams,
   loadEvents,
+  loadLiveCache,
   loadMapStyle,
+  loadSampleDemoEvents,
   loadScratchpad,
   resetAllLocalData,
   saveCustomStreams,
   saveEvents,
+  saveLiveCache,
   saveMapStyle,
   saveScratchpad,
 } from './utils/storage';
+import { fetchAllLiveFeeds } from './services/liveFeeds';
 import { CivicMap, type MapFocusTarget } from './components/CivicMap';
 import { EventFeedTab } from './components/EventFeedTab';
 import { AudioStatusTab } from './components/AudioStatusTab';
@@ -62,8 +68,30 @@ const TIME_FILTERS: { id: TimeFilter; label: string; windowMs: number }[] = [
   { id: '7d', label: '7d', windowMs: 7 * 24 * 60 * 60 * 1000 },
 ];
 
+const INITIAL_FEED_STATUSES: FeedSourceStatus[] = [
+  { id: 'cmpd', label: 'Costa Mesa PD', coverage: 'Costa Mesa · 7-day GIS', status: 'idle', count: 0 },
+  { id: 'cmfd', label: 'Costa Mesa Fire / EMS', coverage: 'Costa Mesa · 24h block log', status: 'idle', count: 0 },
+  { id: 'caltrans', label: 'Caltrans D12 Closures', coverage: 'Newport Beach, Costa Mesa, Irvine', status: 'idle', count: 0 },
+  { id: 'nws', label: 'NWS Weather Alerts', coverage: 'Orange County (CAC059)', status: 'idle', count: 0 },
+  { id: 'usgs', label: 'USGS Seismic', coverage: 'Orange County region', status: 'idle', count: 0 },
+];
+
+const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
 export default function App() {
-  const [events, setEvents] = useState<CivicEvent[]>(() => loadEvents());
+  const initialCache = useMemo(() => loadLiveCache(), []);
+
+  // Local user-created & optional demo events persisted to localStorage
+  const [localEvents, setLocalEvents] = useState<CivicEvent[]>(() => loadEvents());
+
+  // Live public Orange County feeds (hydrated from cache for instant offline-ready load)
+  const [liveEvents, setLiveEvents] = useState<CivicEvent[]>(() => initialCache?.events ?? []);
+  const [weatherAlerts, setWeatherAlerts] = useState<WeatherAlert[]>(() => initialCache?.weatherAlerts ?? []);
+  const [fireCalls, setFireCalls] = useState<FireCallEntry[]>(() => initialCache?.fireCalls ?? []);
+  const [feedStatuses, setFeedStatuses] = useState<FeedSourceStatus[]>(() => initialCache?.statuses ?? INITIAL_FEED_STATUSES);
+  const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(() => initialCache?.fetchedAt ?? null);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+
   const [streams, setStreams] = useState<CustomStreamSlot[]>(() => loadCustomStreams());
   const [scratchpad, setScratchpad] = useState<string>(() => loadScratchpad());
   const [mapStyle, setMapStyle] = useState<MapStyleId>(() => loadMapStyle());
@@ -113,10 +141,54 @@ export default function App() {
     };
   }, []);
 
-  // Persist changes to localStorage
+  // Fetch all live public Orange County feeds
+  const refreshLiveFeeds = useCallback(
+    async (silent = false) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (!silent) showToast('Offline — showing last cached events.');
+        return;
+      }
+      setIsRefreshing(true);
+      setFeedStatuses((prev) => prev.map((s) => ({ ...s, status: 'loading' })));
+      try {
+        const result = await fetchAllLiveFeeds();
+        setLiveEvents(result.events);
+        setWeatherAlerts(result.weatherAlerts);
+        setFireCalls(result.fireCalls);
+        setFeedStatuses(result.statuses);
+        setLastFetchedAt(result.fetchedAt);
+        setNowTick(Date.now());
+        saveLiveCache(result);
+        const okCount = result.statuses.filter((s) => s.status === 'ok').length;
+        if (!silent) {
+          showToast(
+            okCount > 0
+              ? `Synced ${result.events.length} live items from ${okCount} sources.`
+              : 'Live sources unavailable right now.'
+          );
+        }
+      } catch {
+        if (!silent) showToast('Could not reach live feeds. Showing cached data.');
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Auto-fetch on mount + every 5 minutes
   useEffect(() => {
-    saveEvents(events);
-  }, [events]);
+    void refreshLiveFeeds(true);
+    const intervalId = window.setInterval(() => {
+      void refreshLiveFeeds(true);
+    }, AUTO_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(intervalId);
+  }, [refreshLiveFeeds]);
+
+  // Persist local state to localStorage
+  useEffect(() => {
+    saveEvents(localEvents);
+  }, [localEvents]);
 
   useEffect(() => {
     saveCustomStreams(streams);
@@ -155,39 +227,45 @@ export default function App() {
     setFocusTarget({ lat, lng, zoom, seq: focusSeqRef.current });
   }, []);
 
-  const totalDemoCount = useMemo(() => events.filter((e) => e.isDemo).length, [events]);
-  const userLogCount = events.length - totalDemoCount;
+  const allEvents = useMemo(
+    () => [...localEvents, ...liveEvents].sort((a, b) => b.timestamp - a.timestamp),
+    [localEvents, liveEvents]
+  );
+
+  const totalDemoCount = useMemo(() => localEvents.filter((e) => e.isDemo).length, [localEvents]);
+  const userLogCount = localEvents.length - totalDemoCount;
 
   const filteredEvents = useMemo(() => {
     const activeWindow = TIME_FILTERS.find((t) => t.id === timeFilter)?.windowMs ?? Infinity;
     const cutoff = nowTick - activeWindow;
     const q = searchQuery.trim().toLowerCase();
 
-    return events
-      .filter((ev) => {
-        if (cityFilter !== 'All' && ev.city !== cityFilter) return false;
-        if (categoryFilter !== 'all' && ev.category !== categoryFilter) return false;
-        if (ev.timestamp < cutoff) return false;
-        if (q) {
-          const haystack = `${ev.title} ${ev.city} ${ev.neighborhood} ${ev.notes} ${ev.source} ${ev.category}`.toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => b.timestamp - a.timestamp);
-  }, [events, cityFilter, categoryFilter, timeFilter, searchQuery, nowTick]);
+    return allEvents.filter((ev) => {
+      if (cityFilter !== 'All' && ev.city !== cityFilter) return false;
+      if (categoryFilter !== 'all' && ev.category !== categoryFilter) return false;
+      if (timeFilter === 'live') {
+        if (!ev.isActiveNow && ev.timestamp < cutoff) return false;
+      } else if (ev.timestamp < cutoff) {
+        return false;
+      }
+      if (q) {
+        const haystack = `${ev.title} ${ev.city} ${ev.neighborhood} ${ev.notes} ${ev.source} ${ev.category}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allEvents, cityFilter, categoryFilter, timeFilter, searchQuery, nowTick]);
 
   const selectedEvent = useMemo(
-    () => events.find((e) => e.id === selectedEventId) ?? null,
-    [events, selectedEventId]
+    () => allEvents.find((e) => e.id === selectedEventId) ?? null,
+    [allEvents, selectedEventId]
   );
 
-  // If active filters hide the selected event, keep detail card only if user just tapped it, or close if deleted
   useEffect(() => {
-    if (selectedEventId && !events.some((e) => e.id === selectedEventId)) {
+    if (selectedEventId && !allEvents.some((e) => e.id === selectedEventId)) {
       setSelectedEventId(null);
     }
-  }, [events, selectedEventId]);
+  }, [allEvents, selectedEventId]);
 
   const handleCitySelect = (city: CityFilter) => {
     setCityFilter(city);
@@ -206,14 +284,13 @@ export default function App() {
   };
 
   const handleSaveSighting = (newEvent: CivicEvent) => {
-    setEvents((prev) => [newEvent, ...prev]);
+    setLocalEvents((prev) => [newEvent, ...prev]);
     setIsLogModalOpen(false);
     setIsPickingLocation(false);
     setPickedCoords(null);
     setSelectedEventId(newEvent.id);
     setIsPanelExpandedPortrait(false);
     setNowTick(Date.now());
-    // Ensure filter lets user see their newly logged sighting
     if (cityFilter !== 'All' && cityFilter !== newEvent.city) {
       setCityFilter('All');
     }
@@ -225,7 +302,7 @@ export default function App() {
   };
 
   const handleDeleteEvent = (id: string) => {
-    setEvents((prev) => prev.filter((e) => e.id !== id));
+    setLocalEvents((prev) => prev.filter((e) => e.id !== id));
     if (selectedEventId === id) {
       setSelectedEventId(null);
     }
@@ -233,23 +310,23 @@ export default function App() {
   };
 
   const handleClearDemoData = () => {
-    setEvents((prev) => prev.filter((e) => !e.isDemo));
+    setLocalEvents((prev) => prev.filter((e) => !e.isDemo));
     showToast('Demo events cleared.');
   };
 
   const handleRestoreDemoData = () => {
-    const freshDemo = buildDemoEvents(Date.now());
-    setEvents((prev) => {
+    const freshDemo = loadSampleDemoEvents();
+    setLocalEvents((prev) => {
       const userLogs = prev.filter((e) => !e.isDemo);
       return [...userLogs, ...freshDemo];
     });
     setNowTick(Date.now());
-    showToast('Restored 12 demo events.');
+    showToast('Loaded 12 sample demo events.');
   };
 
   const handleResetAll = () => {
-    const fresh = resetAllLocalData();
-    setEvents(fresh);
+    resetAllLocalData();
+    setLocalEvents([]);
     setStreams(loadCustomStreams());
     setScratchpad('');
     setMapStyle('carto-dark');
@@ -259,6 +336,7 @@ export default function App() {
     setSearchQuery('');
     setSelectedEventId(null);
     triggerFocus(TRI_CITY_CENTER[0], TRI_CITY_CENTER[1], TRI_CITY_DEFAULT_ZOOM);
+    void refreshLiveFeeds(true);
   };
 
   const handleUpdateStreamUrl = (id: string, url: string) => {
@@ -345,7 +423,7 @@ export default function App() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search street, unit, notes..."
+              placeholder="Search street, agency, notes..."
               aria-label="Search events"
               className="min-h-[44px] w-full rounded-xl border border-slate-700/80 bg-[#131b24] pl-9 pr-9 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
@@ -367,14 +445,14 @@ export default function App() {
             type="button"
             onClick={() => setIsSettingsOpen(true)}
             aria-label="Open settings and export"
-            title="Settings & Export JSON"
+            title="Settings, Sources & Export JSON"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-700/80 bg-[#131b24] text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
           >
             <Settings className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Portrait compact 2-row header (keeps total height ~108px on 800x1340) */}
+        {/* Portrait compact 2-row header */}
         <div className="flex flex-col gap-1.5 px-3 py-2 landscape:hidden">
           <div className="flex items-center gap-2">
             <div className="shrink-0 text-base font-bold tracking-tight text-slate-100 whitespace-nowrap">
@@ -459,12 +537,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Split Workspace:
-          - Landscape (1340x800): 60% width map left / 40% width panel right
-          - Portrait (800x1340): 55% height map top (or 30% when expanded) / 45% panel bottom (or 70%)
-      */}
+      {/* Main Split Workspace */}
       <main className="relative flex min-h-0 flex-1 flex-col landscape:flex-row">
-        {/* Map Pane */}
         <section
           aria-label="Interactive incident map"
           className={`relative min-h-0 w-full shrink-0 transition-none landscape:h-full landscape:w-[60%] ${
@@ -500,12 +574,10 @@ export default function App() {
           />
         </section>
 
-        {/* Tabbed Event Feed / Audio Status Panel */}
         <aside
           aria-label="Event feed and scanner status"
-          className={`flex min-h-0 w-full flex-1 flex-col border-t border-slate-800/90 bg-[#111821] landscape:h-full landscape:w-[40%] landscape:border-l landscape:border-t-0`}
+          className="flex min-h-0 w-full flex-1 flex-col border-t border-slate-800/90 bg-[#111821] landscape:h-full landscape:w-[40%] landscape:border-l landscape:border-t-0"
         >
-          {/* Tab Bar + Portrait Expand/Collapse Control */}
           <div className="flex shrink-0 items-center gap-1 border-b border-slate-800/90 bg-[#0d141c]/90 px-2 py-1.5">
             <div className="grid flex-1 grid-cols-2 gap-1" role="tablist" aria-label="Side panel sections">
               <button
@@ -542,7 +614,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Portrait-only expand/restore toggle for 800x1340 ergonomic comfort */}
             <button
               type="button"
               onClick={() => setIsPanelExpandedPortrait((prev) => !prev)}
@@ -558,11 +629,15 @@ export default function App() {
             </button>
           </div>
 
-          {/* Active Tab Content */}
           <div className="min-h-0 flex-1 overflow-hidden">
             {sideTab === 'feed' ? (
               <EventFeedTab
                 events={filteredEvents}
+                weatherAlerts={weatherAlerts}
+                fireCalls={fireCalls}
+                lastFetchedAt={lastFetchedAt}
+                isRefreshing={isRefreshing}
+                onRefreshLive={() => void refreshLiveFeeds(false)}
                 totalDemoCount={totalDemoCount}
                 selectedEventId={selectedEventId}
                 activeCategory={categoryFilter}
@@ -589,7 +664,6 @@ export default function App() {
         </aside>
       </main>
 
-      {/* Log Sighting Modal */}
       <LogSightingModal
         isOpen={isLogModalOpen}
         initialCity={initialModalCity}
@@ -606,24 +680,24 @@ export default function App() {
         onSave={handleSaveSighting}
       />
 
-      {/* Settings & Export Modal */}
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         userLogCount={userLogCount}
         demoEventCount={totalDemoCount}
+        feedStatuses={feedStatuses}
+        isRefreshingFeeds={isRefreshing}
+        onRefreshFeeds={() => void refreshLiveFeeds(false)}
         mapStyle={mapStyle}
         onMapStyleChange={setMapStyle}
-        onExportLogs={(includeDemo) => exportLogsAsJson(events, scratchpad, includeDemo)}
+        onExportLogs={(includeAll) => exportLogsAsJson(allEvents, scratchpad, includeAll)}
         onClearDemoData={handleClearDemoData}
         onRestoreDemoData={handleRestoreDemoData}
         onResetAll={handleResetAll}
       />
 
-      {/* Offline status indicator */}
       <OfflineIndicator />
 
-      {/* Transient confirmation toast */}
       {toast && (
         <div
           role="status"

@@ -12,6 +12,8 @@ export type MapStyleId = 'carto-dark' | 'carto-voyager' | 'osm';
 
 export type SideTab = 'feed' | 'audio';
 
+export type EventOrigin = 'live' | 'manual' | 'demo';
+
 export interface CivicEvent {
   id: string;
   title: string;
@@ -22,8 +24,52 @@ export interface CivicEvent {
   lng: number;
   timestamp: number; // epoch ms
   source: string;
+  sourceUrl?: string;
   notes: string;
   isDemo: boolean;
+  origin?: EventOrigin;
+  isActiveNow?: boolean;
+  isScheduled?: boolean;
+}
+
+export interface WeatherAlert {
+  id: string;
+  event: string;
+  severity: string;
+  headline: string;
+  description: string;
+  areaDesc: string;
+  sent: number;
+  expires: number | null;
+  url: string;
+}
+
+export interface FireCallEntry {
+  id: string;
+  nature: string;
+  code: string;
+  location: string;
+  city: string;
+  timestamp: number;
+  callDate: string;
+  callTime: string;
+}
+
+export interface FeedSourceStatus {
+  id: 'cmpd' | 'cmfd' | 'caltrans' | 'nws' | 'usgs';
+  label: string;
+  coverage: string;
+  status: 'idle' | 'loading' | 'ok' | 'error';
+  count: number;
+  error?: string;
+}
+
+export interface LiveFeedCache {
+  fetchedAt: number;
+  events: CivicEvent[];
+  weatherAlerts: WeatherAlert[];
+  fireCalls: FireCallEntry[];
+  statuses: FeedSourceStatus[];
 }
 
 export interface SightingPreset {
@@ -49,6 +95,14 @@ export interface CustomStreamSlot {
   description: string;
   url: string;
   formatHint: string;
+}
+
+export interface OfficialPortalLink {
+  id: string;
+  name: string;
+  coverage: string;
+  note: string;
+  url: string;
 }
 
 export interface MapTileConfig {

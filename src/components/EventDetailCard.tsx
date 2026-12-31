@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, MapPin, Trash2, X } from 'lucide-react';
+import { Clock, ExternalLink, MapPin, Trash2, X } from 'lucide-react';
 import type { CivicEvent } from '../types';
 import { CATEGORY_META } from '../data/seed';
 import { formatFullTimestamp, formatRelativeTime } from '../utils/storage';
@@ -13,6 +13,8 @@ interface EventDetailCardProps {
 export function EventDetailCard({ event, onClose, onDelete }: EventDetailCardProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const meta = CATEGORY_META[event.category];
+  const isLive = event.origin === 'live';
+  const isPersonal = !event.isDemo && !isLive;
 
   useEffect(() => {
     setConfirmingDelete(false);
@@ -22,7 +24,7 @@ export function EventDetailCard({ event, onClose, onDelete }: EventDetailCardPro
     <div
       role="dialog"
       aria-label={`Event details: ${event.title}`}
-      className="pointer-events-auto w-full max-w-[440px] rounded-2xl border border-slate-700/80 bg-[#111821]/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md"
+      className="pointer-events-auto w-full max-w-[460px] rounded-2xl border border-slate-700/80 bg-[#111821]/96 p-4 shadow-2xl shadow-black/60 backdrop-blur-md"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -37,11 +39,15 @@ export function EventDetailCard({ event, onClose, onDelete }: EventDetailCardPro
             </span>
             <span aria-hidden="true">·</span>
             <span className="text-slate-300">{event.city}</span>
-            {event.isDemo && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono text-[11px] text-amber-300/90">Demo Data</span>
-              </>
+            <span aria-hidden="true">·</span>
+            {isLive ? (
+              <span className="font-mono text-[11px] text-sky-300">
+                {event.isScheduled ? 'Scheduled' : 'Live Feed'}
+              </span>
+            ) : event.isDemo ? (
+              <span className="font-mono text-[11px] text-amber-300/90">Demo Data</span>
+            ) : (
+              <span className="font-mono text-[11px] text-emerald-300">My Log</span>
             )}
           </div>
           <h3 className="mt-1.5 text-base font-semibold leading-snug text-slate-100">
@@ -81,19 +87,23 @@ export function EventDetailCard({ event, onClose, onDelete }: EventDetailCardPro
         <div className="min-w-0 text-xs text-slate-400">
           <span className="text-slate-500">Source:</span>{' '}
           <span className="text-slate-300">{event.source}</span>
-          {event.neighborhood && (
-            <>
-              <span className="mx-1.5 text-slate-600" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-slate-400">{event.neighborhood}</span>
-            </>
-          )}
         </div>
 
-        {!event.isDemo ? (
-          <div className="flex items-center gap-2 shrink-0">
-            {confirmingDelete ? (
+        <div className="flex shrink-0 items-center gap-2">
+          {event.sourceUrl && (
+            <a
+              href={event.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/75 px-3 text-xs font-semibold text-slate-100 transition-colors hover:bg-slate-700 whitespace-nowrap"
+            >
+              <span>Open Source</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
+
+          {isPersonal &&
+            (confirmingDelete ? (
               <>
                 <button
                   type="button"
@@ -108,7 +118,7 @@ export function EventDetailCard({ event, onClose, onDelete }: EventDetailCardPro
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-red-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-red-500 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Confirm Delete
+                  Confirm
                 </button>
               </>
             ) : (
@@ -120,13 +130,8 @@ export function EventDetailCard({ event, onClose, onDelete }: EventDetailCardPro
                 <Trash2 className="h-3.5 w-3.5" />
                 Delete
               </button>
-            )}
-          </div>
-        ) : (
-          <span className="shrink-0 text-[11px] font-medium text-slate-500 whitespace-nowrap">
-            Seeded entry
-          </span>
-        )}
+            ))}
+        </div>
       </div>
     </div>
   );
