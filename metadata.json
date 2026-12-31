@@ -1,0 +1,6 @@
+{
+  "name": "CivicPulse OC",
+  "description": "Local-first tablet monitoring prototype for civic incidents, sightings, and scanner status across Newport Beach, Costa Mesa, and Irvine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
