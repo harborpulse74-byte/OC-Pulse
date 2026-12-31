@@ -61,7 +61,12 @@ export function loadCustomStreams(): CustomStreamSlot[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        const hasAnyUrl = parsed.some((s: CustomStreamSlot) => typeof s.url === 'string' && s.url.trim().length > 0);
+        if (hasAnyUrl) {
+          return parsed.map((s: CustomStreamSlot, i: number) =>
+            s.url && s.url.trim().length > 0 ? s : DEFAULT_CUSTOM_SLOTS[i] ?? s
+          );
+        }
       }
     }
     return DEFAULT_CUSTOM_SLOTS;

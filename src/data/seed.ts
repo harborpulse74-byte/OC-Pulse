@@ -204,35 +204,82 @@ export const ENCRYPTED_AGENCIES: ScannerAgencyStatus[] = [
 
 export const DEFAULT_CUSTOM_SLOTS: CustomStreamSlot[] = [
   {
-    id: 'slot-fire-ems',
-    label: 'Fire / EMS Slot',
-    description: 'Paste your own public MP3 or HLS (.m3u8) feed URL to test playback.',
-    url: '',
+    id: 'slot-nwr-kwo37',
+    label: 'NOAA Weather Radio · KWO37 (LA / OC)',
+    description: '162.550 MHz Mt. Lukens · Live verified relay covering Newport Beach, Costa Mesa & Irvine.',
+    url: 'https://wxr.gwes-cdn.net/KWO37',
     formatHint: 'MP3 or HLS (.m3u8)',
   },
   {
-    id: 'slot-marine-air',
-    label: 'Harbor / Air Traffic Slot',
-    description: 'Optional slot for personal LiveATC, marine weather, or coastal feed URLs.',
-    url: '',
+    id: 'slot-nwr-kig78',
+    label: 'NOAA Weather Radio · KIG78 (Inland SoCal)',
+    description: 'Live verified Southern California weather & hazard broadcast relay.',
+    url: 'https://wxr.gwes-cdn.net/KIG78',
     formatHint: 'MP3 or HLS (.m3u8)',
   },
   {
-    id: 'slot-custom',
-    label: 'Custom Stream Slot',
-    description: 'General audio URL tester stored locally on this tablet only.',
-    url: '',
+    id: 'slot-nwr-kih31',
+    label: 'NOAA Weather Radio · KIH31 (Central Coast)',
+    description: 'Live verified coastal marine weather relay (or replace with any MP3/HLS URL).',
+    url: 'https://wxr.gwes-cdn.net/KIH31',
     formatHint: 'MP3 or HLS (.m3u8)',
+  },
+];
+
+export const NB_DASHBOARDS = {
+  policeDesktop: 'https://www.arcgis.com/apps/dashboards/876fa67b39db43d18b290db16033e2c3',
+  policeMobile: 'https://www.arcgis.com/apps/dashboards/941fb0fd18164e30a8606731b31bcbea',
+  fireDesktop: 'https://www.arcgis.com/apps/dashboards/ab28207392c640c0b6aab674264ac62b',
+  fireMobile: 'https://www.arcgis.com/apps/dashboards/84736e3772ce41f594e975d3e1808435',
+  traffic: 'https://www.arcgis.com/apps/dashboards/c09d92035178479191326f55fe1903f0',
+  flightPath: 'https://www.arcgis.com/apps/dashboards/ab66d438b9304bdfb7eed557316645aa',
+} as const;
+
+export const OFFICIAL_AUDIO_PORTALS: OfficialPortalLink[] = [
+  {
+    id: 'broadcastify-oc',
+    name: 'Broadcastify — Orange County Fire & Tactical',
+    coverage: 'OCFA, MetroNet & Newport Beach Fire-Tac',
+    note: 'Direct CDN stream URLs rotate; open in official web player.',
+    url: 'https://www.broadcastify.com/listen/ctid/203',
+  },
+  {
+    id: 'liveatc-ksna',
+    name: 'LiveATC — John Wayne Airport (KSNA)',
+    coverage: 'Tower / Ground / Approach · Costa Mesa & Irvine',
+    note: 'Live aviation & helicopter corridor audio in browser.',
+    url: 'https://www.liveatc.net/search/?icao=ksna',
   },
 ];
 
 export const OFFICIAL_LOCAL_PORTALS: OfficialPortalLink[] = [
   {
     id: 'nbpd-dashboard',
-    name: 'Newport Beach PD Calls for Service',
+    name: 'Newport Beach PD Calls for Service (Live)',
     coverage: 'Newport Beach · Refreshes every 10 min',
-    note: 'Official city dashboard (14-day calls map; blocks direct cross-origin API fetches).',
-    url: 'https://nbgis.newportbeachca.gov/gispub/Dashboards/',
+    note: 'Official ArcGIS Dashboard (14-day calls map & list).',
+    url: 'https://www.arcgis.com/apps/dashboards/876fa67b39db43d18b290db16033e2c3',
+  },
+  {
+    id: 'nbfd-dashboard',
+    name: 'Newport Beach Fire Department Calls (Live)',
+    coverage: 'Newport Beach · Official NBFD Dashboard',
+    note: 'Live municipal fire & EMS incident dashboard.',
+    url: 'https://www.arcgis.com/apps/dashboards/ab28207392c640c0b6aab674264ac62b',
+  },
+  {
+    id: 'nb-traffic-dash',
+    name: 'Newport Beach Traffic Advisories',
+    coverage: 'Newport Beach · City Construction & Closures',
+    note: 'Full map backing the live Newport Beach advisory pins above.',
+    url: 'https://www.arcgis.com/apps/dashboards/c09d92035178479191326f55fe1903f0',
+  },
+  {
+    id: 'nb-flight-dash',
+    name: 'Newport Beach Flight Path Tracker',
+    coverage: 'Newport Beach / KSNA Corridor',
+    note: 'Official city aviation & flight corridor dashboard.',
+    url: 'https://www.arcgis.com/apps/dashboards/ab66d438b9304bdfb7eed557316645aa',
   },
   {
     id: 'cmpd-viewer',

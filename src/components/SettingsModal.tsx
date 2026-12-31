@@ -128,8 +128,10 @@ export function SettingsModal({
               ))}
             </ul>
             <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-              Newport Beach PD and Irvine PD do not expose open CORS JSON feeds directly to static
-              browsers; direct links to their official portals are in the Event Feed tab.
+              Newport Beach PD&apos;s raw API blocks direct cross-origin fetches from GitHub Pages
+              (HTTP 403), so use the embedded <strong>NBPD</strong> / <strong>NBFD</strong> buttons
+              in the Event Feed for live official calls alongside Newport Beach&apos;s live Traffic
+              Advisories &amp; Evacuation Zone feeds.
             </p>
           </section>
 

@@ -15,6 +15,10 @@ const CMPD_BASE =
 const CMFD_BASE =
   'https://apps.costamesaca.gov/arcgis/rest/services/GeoCortex/Geocortex_FireIncidents_Public/MapServer';
 const CALTRANS_D12_LCS = 'https://cwwp2.dot.ca.gov/data/d12/lcs/lcsStatusD12.json';
+const CNB_TRAFFIC_POINTS =
+  'https://services2.arcgis.com/IP0gbSweB3ftToLM/arcgis/rest/services/TrafficAdvisoryPointLocations_view/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=json';
+const CNB_EVAC_STATUS =
+  'https://services2.arcgis.com/IP0gbSweB3ftToLM/arcgis/rest/services/EvacuationStatus_view/FeatureServer/1/query?where=1%3D1&outFields=TAG,Status&returnGeometry=false&f=json';
 const NWS_OC_ALERTS = 'https://api.weather.gov/alerts/active?zone=CAC059';
 const USGS_OC_QUAKES =
   'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=33.40&maxlatitude=33.95&minlongitude=-118.15&maxlongitude=-117.55&orderby=time&limit=20';
@@ -467,14 +471,91 @@ async function fetchNwsAlerts(): Promise<WeatherAlert[]> {
   return Array.from(byKey.values()).sort((a, b) => b.sent - a.sent);
 }
 
+async function fetchCnbTrafficAdvisories(): Promise<CivicEvent[]> {
+  const data = await fetchJsonWithTimeout<ArcGisQueryResponse>(CNB_TRAFFIC_POINTS);
+  const events: CivicEvent[] = [];
+
+  for (const f of data.features ?? []) {
+    const a = f.attributes ?? {};
+    const x = Number(f.geometry?.x);
+    const y = Number(f.geometry?.y);
+    if (!isValidOcCoord(y, x)) continue;
+
+    const name = String(a.ProjectName ?? 'Newport Beach Traffic Advisory').trim();
+    const projectType = String(a.ProjectType ?? 'Road Advisory').trim();
+    const desc = String(a.ProjectDescription ?? '').replace(/\s+/g, ' ').trim();
+    const complete = String(a.ProjectAnticipateComplete ?? '').trim();
+    const editDate = Number(a.EditDate ?? 0);
+    const webUrl = String(a.WebURL ?? '').trim();
+
+    const noteParts: string[] = [projectType + '.'];
+    if (desc) noteParts.push(desc.slice(0, 260));
+    if (complete) noteParts.push(`Est. completion: ${complete}.`);
+
+    events.push({
+      id: `cnb-traffic-${a.OBJECTID ?? name}`,
+      title: name,
+      category: 'traffic',
+      city: 'Newport Beach',
+      neighborhood: 'Newport Beach Public Works',
+      lat: y,
+      lng: x,
+      timestamp: editDate > 0 ? editDate : Date.now(),
+      source: 'City of Newport Beach (Live GIS)',
+      sourceUrl: webUrl || 'https://www.arcgis.com/apps/dashboards/c09d92035178479191326f55fe1903f0',
+      notes: noteParts.join(' '),
+      isDemo: false,
+      origin: 'live',
+      isActiveNow: true,
+    });
+  }
+
+  return events;
+}
+
+async function fetchCnbEvacStatus(): Promise<{ activeCount: number; totalZones: number; alert: WeatherAlert | null }> {
+  const data = await fetchJsonWithTimeout<ArcGisQueryResponse>(CNB_EVAC_STATUS);
+  const feats = data.features ?? [];
+  const activeZones = feats
+    .map((f) => ({
+      tag: String(f.attributes?.TAG ?? 'Zone'),
+      status: String(f.attributes?.Status ?? 'Normal').trim(),
+    }))
+    .filter((z) => z.status && z.status.toLowerCase() !== 'normal');
+
+  if (activeZones.length === 0) {
+    return { activeCount: 0, totalZones: feats.length, alert: null };
+  }
+
+  const summary = activeZones.map((z) => `${z.tag}: ${z.status}`).join(', ');
+  return {
+    activeCount: activeZones.length,
+    totalZones: feats.length,
+    alert: {
+      id: 'cnb-evac-active',
+      event: `Newport Beach Evacuation (${activeZones.length} zone${activeZones.length === 1 ? '' : 's'})`,
+      severity: 'Warning',
+      headline: `Active evacuation zone status in Newport Beach: ${summary}`,
+      description: 'Official live feed from City of Newport Beach EvacuationStatus_view.',
+      areaDesc: 'Newport Beach, CA',
+      sent: Date.now(),
+      expires: null,
+      url: 'https://www.newportbeachca.gov/',
+    },
+  };
+}
+
 export async function fetchAllLiveFeeds(): Promise<LiveFeedCache> {
-  const [cmpdRes, cmfdRes, caltransRes, nwsRes, usgsRes] = await Promise.allSettled([
-    fetchCmpdEvents(),
-    fetchCmfdCalls(),
-    fetchCaltransClosures(),
-    fetchNwsAlerts(),
-    fetchUsgsQuakes(),
-  ]);
+  const [cmpdRes, cmfdRes, cnbTrafficRes, cnbEvacRes, caltransRes, nwsRes, usgsRes] =
+    await Promise.allSettled([
+      fetchCmpdEvents(),
+      fetchCmfdCalls(),
+      fetchCnbTrafficAdvisories(),
+      fetchCnbEvacStatus(),
+      fetchCaltransClosures(),
+      fetchNwsAlerts(),
+      fetchUsgsQuakes(),
+    ]);
 
   const events: CivicEvent[] = [];
   const statuses: FeedSourceStatus[] = [];
@@ -520,6 +601,49 @@ export async function fetchAllLiveFeeds(): Promise<LiveFeedCache> {
     });
   }
 
+  if (cnbTrafficRes.status === 'fulfilled') {
+    events.push(...cnbTrafficRes.value);
+    statuses.push({
+      id: 'cnb_traffic',
+      label: 'Newport Beach Advisories',
+      coverage: 'Newport Beach · Live city GIS',
+      status: 'ok',
+      count: cnbTrafficRes.value.length,
+    });
+  } else {
+    statuses.push({
+      id: 'cnb_traffic',
+      label: 'Newport Beach Advisories',
+      coverage: 'Newport Beach · Live city GIS',
+      status: 'error',
+      count: 0,
+      error: cnbTrafficRes.reason instanceof Error ? cnbTrafficRes.reason.message : 'Fetch failed',
+    });
+  }
+
+  let weatherAlerts: WeatherAlert[] = [];
+  if (cnbEvacRes.status === 'fulfilled') {
+    if (cnbEvacRes.value.alert) {
+      weatherAlerts.push(cnbEvacRes.value.alert);
+    }
+    statuses.push({
+      id: 'cnb_evac',
+      label: 'Newport Beach Evac Zones',
+      coverage: `${cnbEvacRes.value.totalZones} zones monitored`,
+      status: 'ok',
+      count: cnbEvacRes.value.activeCount,
+    });
+  } else {
+    statuses.push({
+      id: 'cnb_evac',
+      label: 'Newport Beach Evac Zones',
+      coverage: 'Newport Beach · Live zone status',
+      status: 'error',
+      count: 0,
+      error: cnbEvacRes.reason instanceof Error ? cnbEvacRes.reason.message : 'Fetch failed',
+    });
+  }
+
   if (caltransRes.status === 'fulfilled') {
     events.push(...caltransRes.value);
     statuses.push({
@@ -540,15 +664,14 @@ export async function fetchAllLiveFeeds(): Promise<LiveFeedCache> {
     });
   }
 
-  let weatherAlerts: WeatherAlert[] = [];
   if (nwsRes.status === 'fulfilled') {
-    weatherAlerts = nwsRes.value;
+    weatherAlerts.push(...nwsRes.value);
     statuses.push({
       id: 'nws',
       label: 'NWS Weather Alerts',
       coverage: 'Orange County (CAC059)',
       status: 'ok',
-      count: weatherAlerts.length,
+      count: nwsRes.value.length,
     });
   } else {
     statuses.push({

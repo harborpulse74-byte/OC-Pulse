@@ -28,6 +28,7 @@ import type {
 } from './types';
 import {
   CITY_COORDS,
+  DEFAULT_CUSTOM_SLOTS,
   TRI_CITY_CENTER,
   TRI_CITY_DEFAULT_ZOOM,
 } from './data/seed';
@@ -54,6 +55,7 @@ import { LogSightingModal } from './components/LogSightingModal';
 import { SettingsModal } from './components/SettingsModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { NewportDashboardModal, type NbDashboardKey } from './components/NewportDashboardModal';
 
 const CITY_FILTERS: { id: CityFilter; label: string }[] = [
   { id: 'All', label: 'All' },
@@ -71,6 +73,8 @@ const TIME_FILTERS: { id: TimeFilter; label: string; windowMs: number }[] = [
 const INITIAL_FEED_STATUSES: FeedSourceStatus[] = [
   { id: 'cmpd', label: 'Costa Mesa PD', coverage: 'Costa Mesa · 7-day GIS', status: 'idle', count: 0 },
   { id: 'cmfd', label: 'Costa Mesa Fire / EMS', coverage: 'Costa Mesa · 24h block log', status: 'idle', count: 0 },
+  { id: 'cnb_traffic', label: 'Newport Beach Advisories', coverage: 'Newport Beach · Live city GIS', status: 'idle', count: 0 },
+  { id: 'cnb_evac', label: 'Newport Beach Evac Zones', coverage: 'Newport Beach · Zone status', status: 'idle', count: 0 },
   { id: 'caltrans', label: 'Caltrans D12 Closures', coverage: 'Newport Beach, Costa Mesa, Irvine', status: 'idle', count: 0 },
   { id: 'nws', label: 'NWS Weather Alerts', coverage: 'Orange County (CAC059)', status: 'idle', count: 0 },
   { id: 'usgs', label: 'USGS Seismic', coverage: 'Orange County region', status: 'idle', count: 0 },
@@ -108,6 +112,10 @@ export default function App() {
   const [isPanelExpandedPortrait, setIsPanelExpandedPortrait] = useState(false);
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [nbDashboardModal, setNbDashboardModal] = useState<{ open: boolean; tab: NbDashboardKey }>({
+    open: false,
+    tab: 'police',
+  });
 
   // Pin-drop state for Log Sighting
   const [isPickingLocation, setIsPickingLocation] = useState(false);
@@ -212,6 +220,8 @@ export default function App() {
       } else if (isLogModalOpen) {
         setIsLogModalOpen(false);
         setPickedCoords(null);
+      } else if (nbDashboardModal.open) {
+        setNbDashboardModal((prev) => ({ ...prev, open: false }));
       } else if (isSettingsOpen) {
         setIsSettingsOpen(false);
       } else if (selectedEventId) {
@@ -220,7 +230,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isPickingLocation, isLogModalOpen, isSettingsOpen, selectedEventId]);
+  }, [isPickingLocation, isLogModalOpen, isSettingsOpen, nbDashboardModal.open, selectedEventId]);
 
   const triggerFocus = useCallback((lat: number, lng: number, zoom: number) => {
     focusSeqRef.current += 1;
@@ -341,6 +351,11 @@ export default function App() {
 
   const handleUpdateStreamUrl = (id: string, url: string) => {
     setStreams((prev) => prev.map((s) => (s.id === id ? { ...s, url } : s)));
+  };
+
+  const handleResetStreams = () => {
+    setStreams(DEFAULT_CUSTOM_SLOTS);
+    showToast('Restored verified NOAA Weather Radio streams.');
   };
 
   const handleResetFilters = () => {
@@ -650,12 +665,14 @@ export default function App() {
                   setIsPickingLocation(false);
                   setIsLogModalOpen(true);
                 }}
+                onOpenNbDashboard={(tab) => setNbDashboardModal({ open: true, tab })}
                 hasActiveFilters={hasActiveFilters}
               />
             ) : (
               <AudioStatusTab
                 streams={streams}
                 onUpdateStreamUrl={handleUpdateStreamUrl}
+                onResetStreams={handleResetStreams}
                 scratchpad={scratchpad}
                 onScratchpadChange={setScratchpad}
               />
@@ -694,6 +711,12 @@ export default function App() {
         onClearDemoData={handleClearDemoData}
         onRestoreDemoData={handleRestoreDemoData}
         onResetAll={handleResetAll}
+      />
+
+      <NewportDashboardModal
+        isOpen={nbDashboardModal.open}
+        initialTab={nbDashboardModal.tab}
+        onClose={() => setNbDashboardModal((prev) => ({ ...prev, open: false }))}
       />
 
       <OfflineIndicator />

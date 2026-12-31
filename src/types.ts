@@ -56,7 +56,7 @@ export interface FireCallEntry {
 }
 
 export interface FeedSourceStatus {
-  id: 'cmpd' | 'cmfd' | 'caltrans' | 'nws' | 'usgs';
+  id: 'cmpd' | 'cmfd' | 'cnb_traffic' | 'cnb_evac' | 'caltrans' | 'nws' | 'usgs';
   label: string;
   coverage: string;
   status: 'idle' | 'loading' | 'ok' | 'error';

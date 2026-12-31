@@ -2,19 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import {
   Clock,
+  ExternalLink,
   Lock,
   Play,
   Radio,
+  RotateCcw,
   Square,
   Trash2,
   Volume2,
 } from 'lucide-react';
 import type { CustomStreamSlot } from '../types';
-import { ENCRYPTED_AGENCIES } from '../data/seed';
+import { ENCRYPTED_AGENCIES, OFFICIAL_AUDIO_PORTALS } from '../data/seed';
 
 interface AudioStatusTabProps {
   streams: CustomStreamSlot[];
   onUpdateStreamUrl: (id: string, url: string) => void;
+  onResetStreams: () => void;
   scratchpad: string;
   onScratchpadChange: (text: string) => void;
 }
@@ -24,6 +27,7 @@ type PlaybackState = 'idle' | 'connecting' | 'playing' | 'error';
 export function AudioStatusTab({
   streams,
   onUpdateStreamUrl,
+  onResetStreams,
   scratchpad,
   onScratchpadChange,
 }: AudioStatusTabProps) {
@@ -197,25 +201,41 @@ export function AudioStatusTab({
         </ul>
       </section>
 
-      {/* Section 2: Custom Audio / Fire-EMS Stream Slots */}
+      {/* Section 2: Prefilled Verified NOAA Streams + Custom Stream Tester */}
       <section aria-labelledby="custom-streams-heading" className="mt-5 border-t border-slate-800/90 pt-4">
-        <div className="flex items-center justify-between gap-3">
-          <h3 id="custom-streams-heading" className="text-sm font-semibold text-slate-100">
-            Fire / EMS &amp; Custom Stream Tester
-          </h3>
-          <label className="inline-flex items-center gap-2 text-xs text-slate-400">
-            <Volume2 className="h-4 w-4 text-slate-400" />
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={volume}
-              onChange={(e) => setVolume(Number(e.target.value))}
-              aria-label="Stream volume"
-              className="h-2 w-20 accent-sky-400"
-            />
-          </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="custom-streams-heading" className="text-sm font-semibold text-slate-100">
+              Verified Live Streams &amp; Custom Tester
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              Prefilled with live NOAA Weather Radio relays — edit any URL to test your own MP3/HLS stream.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onResetStreams}
+              title="Restore default NOAA Weather Radio streams"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-800/60 px-2.5 text-[11px] font-medium text-slate-300 hover:bg-slate-700 hover:text-white whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Defaults
+            </button>
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <Volume2 className="h-4 w-4 text-slate-400" />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                aria-label="Stream volume"
+                className="h-2 w-16 accent-sky-400"
+              />
+            </label>
+          </div>
         </div>
 
         <div className="mt-2.5 space-y-2.5">
@@ -254,9 +274,12 @@ export function AudioStatusTab({
                         ? 'Connecting…'
                         : hasError
                           ? 'Error'
-                          : 'Idle'}
+                          : 'Ready'}
                   </span>
                 </div>
+                {slot.description && (
+                  <p className="mt-1 text-[11px] leading-snug text-slate-400">{slot.description}</p>
+                )}
 
                 <div className="mt-2 flex items-center gap-2">
                   <input
@@ -300,6 +323,25 @@ export function AudioStatusTab({
               </div>
             );
           })}
+        </div>
+
+        {/* Official OC Fire / Air web players */}
+        <div className="mt-3 rounded-xl border border-slate-800 bg-[#0d141c] divide-y divide-slate-800/80">
+          {OFFICIAL_AUDIO_PORTALS.map((portal) => (
+            <a
+              key={portal.id}
+              href={portal.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[48px] items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-slate-800/50"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-sky-300">{portal.name}</div>
+                <div className="text-[11px] text-slate-400">{portal.coverage}</div>
+              </div>
+              <ExternalLink className="h-4 w-4 shrink-0 text-slate-500" />
+            </a>
+          ))}
         </div>
       </section>
 
