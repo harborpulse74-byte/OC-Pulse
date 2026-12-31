@@ -128,10 +128,11 @@ export function SettingsModal({
               ))}
             </ul>
             <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
-              Newport Beach PD&apos;s raw API blocks direct cross-origin fetches from GitHub Pages
-              (HTTP 403), so use the embedded <strong>NBPD</strong> / <strong>NBFD</strong> buttons
-              in the Event Feed for live official calls alongside Newport Beach&apos;s live Traffic
-              Advisories &amp; Evacuation Zone feeds.
+              Newport Beach PD&apos;s raw API blocks direct browser requests (HTTP 403), so tap the{' '}
+              <strong>Sources</strong> button on the map or <strong>NBPD</strong> /{' '}
+              <strong>NBFD</strong> in the Event Feed for embedded official calls, alerts, press
+              releases, NextRequest public records, and local news logs. Patch Newport Beach safety
+              stories plot directly on the map with approximate pins.
             </p>
           </section>
 

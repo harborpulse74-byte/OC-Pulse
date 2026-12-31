@@ -22,6 +22,7 @@ const CNB_EVAC_STATUS =
 const NWS_OC_ALERTS = 'https://api.weather.gov/alerts/active?zone=CAC059';
 const USGS_OC_QUAKES =
   'https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minlatitude=33.40&maxlatitude=33.95&minlongitude=-118.15&maxlongitude=-117.55&orderby=time&limit=20';
+const PATCH_NB_RSS = 'https://patch.com/feeds/aol-news/california/newportbeach';
 
 // High-signal CMPD "Past 7 Days" sublayers (avoids cluttering map with routine patrol checks)
 const CMPD_LAYERS: { id: number; label: string; isTraffic?: boolean }[] = [
@@ -49,6 +50,23 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = REQUEST_TIMEOUT_
       throw new Error(`HTTP ${res.status}`);
     }
     return (await res.json()) as T;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function fetchTextWithTimeout(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<string> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.text();
   } finally {
     window.clearTimeout(timer);
   }
@@ -545,13 +563,174 @@ async function fetchCnbEvacStatus(): Promise<{ activeCount: number; totalZones: 
   };
 }
 
+const NB_LANDMARK_COORDS: { pattern: RegExp; lat: number; lng: number; label: string }[] = [
+  {
+    pattern: /jamboree.*san joaquin hills|san joaquin hills.*jamboree/i,
+    lat: 33.6263,
+    lng: -117.8756,
+    label: 'Jamboree Rd & San Joaquin Hills Rd (approx.)',
+  },
+  {
+    pattern: /back bay|upper newport bay/i,
+    lat: 33.6428,
+    lng: -117.8902,
+    label: 'Upper Newport Bay / Back Bay (approx.)',
+  },
+  {
+    pattern: /balboa/i,
+    lat: 33.6032,
+    lng: -117.9022,
+    label: 'Balboa Peninsula (approx.)',
+  },
+  {
+    pattern: /corona del mar|\bcdm\b/i,
+    lat: 33.5986,
+    lng: -117.8732,
+    label: 'Corona del Mar (approx.)',
+  },
+  {
+    pattern: /fashion island|newport center/i,
+    lat: 33.6157,
+    lng: -117.8758,
+    label: 'Newport Center (approx.)',
+  },
+  {
+    pattern: /john wayne airport|\bksna\b|\bsna\b/i,
+    lat: 33.6756,
+    lng: -117.8682,
+    label: 'John Wayne Airport corridor (approx.)',
+  },
+  {
+    pattern: /coastline|waves|surf|flooding/i,
+    lat: 33.6068,
+    lng: -117.9288,
+    label: 'Newport Beach Coastline (approx.)',
+  },
+];
+
+function stripHtmlTags(raw: string): string {
+  return raw
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifyPatchCategory(text: string): CivicEvent['category'] {
+  if (/crash|collision|struck|pedestrian|closure|traffic|road|highway|\bpch\b|jamboree/i.test(text)) {
+    return 'traffic';
+  }
+  if (/helicopter|aircraft|airport|flight|drone/i.test(text)) {
+    return 'air';
+  }
+  if (/fire|smoke|waves|flood|storm|rain|evac|rescue|surf|earthquake/i.test(text)) {
+    return 'fire';
+  }
+  return 'police';
+}
+
+function cleanPatchLink(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'https://patch.com/california/newportbeach';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:') parsed.protocol = 'https:';
+    parsed.search = '';
+    return parsed.toString();
+  } catch {
+    return 'https://patch.com/california/newportbeach';
+  }
+}
+
+async function fetchPatchNewportNews(): Promise<CivicEvent[]> {
+  const xmlText = await fetchTextWithTimeout(PATCH_NB_RSS);
+  const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+  const items = Array.from(doc.getElementsByTagName('item'));
+  const events: CivicEvent[] = [];
+  const usedCoords = new Map<string, number>();
+
+  for (const item of items) {
+    const title = stripHtmlTags(item.getElementsByTagName('title')[0]?.textContent ?? '');
+    const rawLink = item.getElementsByTagName('link')[0]?.textContent ?? '';
+    const link = cleanPatchLink(rawLink);
+    const description = stripHtmlTags(item.getElementsByTagName('description')[0]?.textContent ?? '');
+    const pubDateStr = item.getElementsByTagName('pubDate')[0]?.textContent ?? '';
+
+    if (!title || !/\/california\/newportbeach\//i.test(link)) continue;
+    const combined = `${title} ${description}`;
+    const isSafetyStory =
+      /crash|collision|struck|killed|injured|police|arrest|dui|burglar|robbery|theft|crime|fire|flood|wave|storm|rain|closure|evac|missing|rescue|suspect|accident|safety/i.test(
+        combined
+      );
+    if (!isSafetyStory) continue;
+    // Skip roundups specifically naming another city without Newport Beach
+    if (/\b(dana point|laguna beach|san diego)\b/i.test(title) && !/newport/i.test(title)) {
+      continue;
+    }
+
+    const landmark = NB_LANDMARK_COORDS.find((l) => l.pattern.test(combined));
+    const latText = item.getElementsByTagNameNS('*', 'lat')[0]?.textContent;
+    const lonText = item.getElementsByTagNameNS('*', 'long')[0]?.textContent;
+    const rawLat = landmark ? landmark.lat : Number(latText);
+    const rawLng = landmark ? landmark.lng : Number(lonText);
+
+    let lat = isValidOcCoord(rawLat, rawLng) ? rawLat : CITY_COORDS['Newport Beach'].lat;
+    let lng = isValidOcCoord(rawLat, rawLng) ? rawLng : CITY_COORDS['Newport Beach'].lng;
+
+    // Slight deterministic fan-out only if two approximate news pins share the exact same spot
+    const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const dupIdx = usedCoords.get(key) ?? 0;
+    usedCoords.set(key, dupIdx + 1);
+    if (dupIdx > 0) {
+      const angle = dupIdx * 2.1;
+      lat += Math.sin(angle) * 0.0028;
+      lng += Math.cos(angle) * 0.0034;
+    }
+
+    const parsedDate = Date.parse(pubDateStr);
+    const timestamp = Number.isFinite(parsedDate) ? parsedDate : Date.now();
+    const guid = item.getElementsByTagName('guid')[0]?.textContent?.trim() || link;
+
+    const noteParts: string[] = [];
+    if (description) noteParts.push(description);
+    noteParts.push(
+      landmark
+        ? `Approximate pin at ${landmark.label} — open article for full details.`
+        : 'Approximate Newport Beach city-center pin from local news RSS — open article for exact location.'
+    );
+
+    events.push({
+      id: `patch-nb-${guid}`,
+      title,
+      category: classifyPatchCategory(combined),
+      city: 'Newport Beach',
+      neighborhood: landmark ? landmark.label : 'Newport Beach (News)',
+      lat,
+      lng,
+      timestamp,
+      source: 'Patch Newport Beach (News)',
+      sourceUrl: link,
+      notes: noteParts.join(' '),
+      isDemo: false,
+      origin: 'live',
+    });
+  }
+
+  return events.slice(0, 12);
+}
+
 export async function fetchAllLiveFeeds(): Promise<LiveFeedCache> {
-  const [cmpdRes, cmfdRes, cnbTrafficRes, cnbEvacRes, caltransRes, nwsRes, usgsRes] =
+  const [cmpdRes, cmfdRes, cnbTrafficRes, cnbEvacRes, nbNewsRes, caltransRes, nwsRes, usgsRes] =
     await Promise.allSettled([
       fetchCmpdEvents(),
       fetchCmfdCalls(),
       fetchCnbTrafficAdvisories(),
       fetchCnbEvacStatus(),
+      fetchPatchNewportNews(),
       fetchCaltransClosures(),
       fetchNwsAlerts(),
       fetchUsgsQuakes(),
@@ -641,6 +820,26 @@ export async function fetchAllLiveFeeds(): Promise<LiveFeedCache> {
       status: 'error',
       count: 0,
       error: cnbEvacRes.reason instanceof Error ? cnbEvacRes.reason.message : 'Fetch failed',
+    });
+  }
+
+  if (nbNewsRes.status === 'fulfilled') {
+    events.push(...nbNewsRes.value);
+    statuses.push({
+      id: 'nb_news',
+      label: 'Patch Newport Beach News',
+      coverage: 'Newport Beach · Safety & crash RSS',
+      status: 'ok',
+      count: nbNewsRes.value.length,
+    });
+  } else {
+    statuses.push({
+      id: 'nb_news',
+      label: 'Patch Newport Beach News',
+      coverage: 'Newport Beach · Safety & crash RSS',
+      status: 'error',
+      count: 0,
+      error: nbNewsRes.reason instanceof Error ? nbNewsRes.reason.message : 'Fetch failed',
     });
   }
 

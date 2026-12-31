@@ -255,10 +255,52 @@ export const OFFICIAL_AUDIO_PORTALS: OfficialPortalLink[] = [
 export const OFFICIAL_LOCAL_PORTALS: OfficialPortalLink[] = [
   {
     id: 'nbpd-dashboard',
-    name: 'Newport Beach PD Calls for Service (Live)',
+    name: 'NBPD Calls for Service (14-Day Live)',
     coverage: 'Newport Beach · Refreshes every 10 min',
-    note: 'Official ArcGIS Dashboard (14-day calls map & list).',
-    url: 'https://www.arcgis.com/apps/dashboards/876fa67b39db43d18b290db16033e2c3',
+    note: 'Official ArcGIS Dashboard with traffic & police calls.',
+    url: 'https://www.nbpd.org/what-we-do/information/calls-for-service',
+  },
+  {
+    id: 'nbpd-recent-alerts',
+    name: 'NBPD Recent Alerts (Newport Notified)',
+    coverage: 'Newport Beach · Closures & crime alerts',
+    note: 'Official traffic collision closures & safety advisories.',
+    url: 'https://www.nbpd.org/what-s-new/newport-notified/recent-alerts',
+  },
+  {
+    id: 'nbpd-press-releases',
+    name: 'NBPD Press Releases',
+    coverage: 'Newport Beach · Major incidents',
+    note: 'Official statements on serious crashes, arrests & safety.',
+    url: 'https://www.nbpd.org/what-s-new/press-releases',
+  },
+  {
+    id: 'nb-nextrequest',
+    name: 'Newport Beach Public Records (NextRequest)',
+    coverage: 'City of Newport Beach · CPRA Portal',
+    note: 'Search released logs or request CAD/call summaries free.',
+    url: 'https://newportbeachca.nextrequest.com/',
+  },
+  {
+    id: 'nbpd-records-phone',
+    name: 'NBPD Front Desk / Records (949-644-3681)',
+    coverage: 'Daily 8:00 a.m. – 6:00 p.m.',
+    note: 'Call to report witness info or ask about a recent incident.',
+    url: 'tel:9496443681',
+  },
+  {
+    id: 'stu-news-nb',
+    name: 'Stu News Newport — Police Files',
+    coverage: 'Newport Beach · Weekly local log',
+    note: 'Local paper digest covering crashes, DUIs & arrests (delayed).',
+    url: 'https://www.stunewsnewport.com/',
+  },
+  {
+    id: 'nb-indy',
+    name: 'Newport Beach Independent',
+    coverage: 'Newport Beach · Local news & safety',
+    note: 'Community reporting on local traffic & public safety.',
+    url: 'https://newportbeachindy.com/',
   },
   {
     id: 'nbfd-dashboard',
@@ -282,6 +324,13 @@ export const OFFICIAL_LOCAL_PORTALS: OfficialPortalLink[] = [
     url: 'https://www.arcgis.com/apps/dashboards/ab66d438b9304bdfb7eed557316645aa',
   },
   {
+    id: 'pulsepoint',
+    name: 'PulsePoint Respond',
+    coverage: 'Orange County Fire / EMS',
+    note: 'Live Fire & EMS dispatch feed for recent collision calls.',
+    url: 'https://web.pulsepoint.org/',
+  },
+  {
     id: 'cmpd-viewer',
     name: 'Costa Mesa PD Incident Viewer',
     coverage: 'Costa Mesa · Official map',
@@ -301,13 +350,6 @@ export const OFFICIAL_LOCAL_PORTALS: OfficialPortalLink[] = [
     coverage: 'Orange County · Live cameras & CHP',
     note: 'Official state traffic map with live freeway cameras and CHP incidents.',
     url: 'https://quickmap.dot.ca.gov/',
-  },
-  {
-    id: 'pulsepoint',
-    name: 'PulsePoint Respond',
-    coverage: 'Orange County Fire / EMS',
-    note: 'Live Fire & EMS dispatch feed for participating OC agencies.',
-    url: 'https://web.pulsepoint.org/',
   },
 ];
 

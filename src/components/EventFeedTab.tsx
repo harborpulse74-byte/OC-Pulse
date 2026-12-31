@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Flame,
   MapPin,
+  Phone,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -434,7 +435,7 @@ export function EventFeedTab({
           >
             <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200">
               <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
-              Official Local Portals (NBPD, Irvine, PulsePoint)
+              Official Portals &amp; Accident Logs (NBPD, NextRequest, News)
             </span>
             {portalsExpanded ? (
               <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
@@ -444,23 +445,30 @@ export function EventFeedTab({
           </button>
           {portalsExpanded && (
             <ul className="divide-y divide-slate-800/70 border-t border-slate-800/80">
-              {OFFICIAL_LOCAL_PORTALS.map((portal) => (
-                <li key={portal.id}>
-                  <a
-                    href={portal.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex min-h-[48px] items-start justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-slate-800/50"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-sky-300">{portal.name}</div>
-                      <div className="mt-0.5 text-[11px] text-slate-400">{portal.coverage}</div>
-                      <div className="mt-0.5 text-[11px] text-slate-500">{portal.note}</div>
-                    </div>
-                    <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-slate-500" />
-                  </a>
-                </li>
-              ))}
+              {OFFICIAL_LOCAL_PORTALS.map((portal) => {
+                const isTel = portal.url.startsWith('tel:');
+                return (
+                  <li key={portal.id}>
+                    <a
+                      href={portal.url}
+                      target={isTel ? undefined : '_blank'}
+                      rel={isTel ? undefined : 'noopener noreferrer'}
+                      className="flex min-h-[48px] items-start justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-slate-800/50"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-sky-300">{portal.name}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-400">{portal.coverage}</div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">{portal.note}</div>
+                      </div>
+                      {isTel ? (
+                        <Phone className="mt-1 h-4 w-4 shrink-0 text-emerald-400" />
+                      ) : (
+                        <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-slate-500" />
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

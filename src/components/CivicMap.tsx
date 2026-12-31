@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
+  BookOpen,
   Crosshair,
+  ExternalLink,
+  Flame,
   Layers,
   LocateFixed,
+  Phone,
   Plus,
+  Shield,
+  TrafficCone,
   X,
 } from 'lucide-react';
 import type { CategoryFilter, CivicEvent, MapStyleId } from '../types';
@@ -12,10 +18,12 @@ import {
   CATEGORY_META,
   CATEGORY_ORDER,
   MAP_TILE_CONFIGS,
+  OFFICIAL_LOCAL_PORTALS,
   TRI_CITY_CENTER,
   TRI_CITY_DEFAULT_ZOOM,
 } from '../data/seed';
 import { EventDetailCard } from './EventDetailCard';
+import type { NbDashboardKey } from './NewportDashboardModal';
 
 export interface MapFocusTarget {
   lat: number;
@@ -39,6 +47,7 @@ interface CivicMapProps {
   pickedCoords: { lat: number; lng: number } | null;
   onPickLocation: (lat: number, lng: number) => void;
   onCancelPickLocation: () => void;
+  onOpenNbDashboard: (tab: NbDashboardKey) => void;
 }
 
 function createCategoryIcon(event: CivicEvent, isSelected: boolean): L.DivIcon {
@@ -115,6 +124,7 @@ export function CivicMap({
   pickedCoords,
   onPickLocation,
   onCancelPickLocation,
+  onOpenNbDashboard,
 }: CivicMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -126,6 +136,7 @@ export function CivicMap({
   const onSelectEventRef = useRef(onSelectEvent);
 
   const [layerMenuOpen, setLayerMenuOpen] = useState(false);
+  const [sourcesMenuOpen, setSourcesMenuOpen] = useState(false);
 
   isPickingRef.current = isPickingLocation;
   onPickLocationRef.current = onPickLocation;
@@ -154,6 +165,7 @@ export function CivicMap({
       } else {
         onSelectEventRef.current(null);
         setLayerMenuOpen(false);
+        setSourcesMenuOpen(false);
       }
     });
 
@@ -213,6 +225,7 @@ export function CivicMap({
         }
         onSelectEventRef.current(ev);
         setLayerMenuOpen(false);
+        setSourcesMenuOpen(false);
       });
 
       marker.addTo(layer);
@@ -295,7 +308,10 @@ export function CivicMap({
         <div className="relative">
           <button
             type="button"
-            onClick={() => setLayerMenuOpen((prev) => !prev)}
+            onClick={() => {
+              setLayerMenuOpen((prev) => !prev);
+              setSourcesMenuOpen(false);
+            }}
             title="Switch map basemap"
             aria-label="Switch map basemap"
             aria-expanded={layerMenuOpen}
@@ -336,6 +352,125 @@ export function CivicMap({
                   </button>
                 );
               })}
+            </div>
+          )}
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setSourcesMenuOpen((prev) => !prev);
+              setLayerMenuOpen(false);
+            }}
+            title="Local accident & police sources"
+            aria-label="Open local incident and accident sources"
+            aria-expanded={sourcesMenuOpen}
+            className={`flex h-11 w-11 items-center justify-center rounded-xl border shadow-lg shadow-black/50 backdrop-blur-md transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+              sourcesMenuOpen
+                ? 'border-sky-400/70 bg-sky-500/20 text-sky-200'
+                : 'border-slate-700/80 bg-[#111821]/92 text-slate-100 hover:bg-slate-800'
+            }`}
+          >
+            <BookOpen className="h-5 w-5" />
+          </button>
+
+          {sourcesMenuOpen && (
+            <div
+              role="dialog"
+              aria-label="Local accident and police sources"
+              className="absolute right-0 top-[52px] flex max-h-[min(62dvh,460px)] w-[min(90vw,340px)] flex-col overflow-hidden rounded-2xl border border-slate-700/90 bg-[#111821]/96 shadow-2xl shadow-black/75 backdrop-blur-md"
+            >
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-3.5 py-2.5">
+                <div>
+                  <div className="text-xs font-semibold text-slate-100">
+                    Accident &amp; Local Sources
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Newport Beach · Back Bay · Tri-City
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSourcesMenuOpen(false)}
+                  aria-label="Close sources list"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="civic-scroll min-h-0 flex-1 overflow-y-auto">
+                <div className="border-b border-slate-800/90 bg-[#0d141c]/80 p-2.5">
+                  <div className="mb-1.5 px-1 text-[11px] font-medium text-slate-400">
+                    Open Live Embedded Dashboard
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourcesMenuOpen(false);
+                        onOpenNbDashboard('police');
+                      }}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-blue-500/40 bg-blue-500/15 px-2 text-xs font-semibold text-blue-200 hover:bg-blue-500/25 whitespace-nowrap"
+                    >
+                      <Shield className="h-3.5 w-3.5 shrink-0" />
+                      NBPD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourcesMenuOpen(false);
+                        onOpenNbDashboard('fire');
+                      }}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-red-500/40 bg-red-500/15 px-2 text-xs font-semibold text-red-200 hover:bg-red-500/25 whitespace-nowrap"
+                    >
+                      <Flame className="h-3.5 w-3.5 shrink-0" />
+                      NBFD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSourcesMenuOpen(false);
+                        onOpenNbDashboard('traffic');
+                      }}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 whitespace-nowrap"
+                    >
+                      <TrafficCone className="h-3.5 w-3.5 shrink-0" />
+                      Traffic
+                    </button>
+                  </div>
+                </div>
+
+                <ul className="divide-y divide-slate-800/75">
+                  {OFFICIAL_LOCAL_PORTALS.map((portal) => {
+                    const isTel = portal.url.startsWith('tel:');
+                    return (
+                      <li key={portal.id}>
+                        <a
+                          href={portal.url}
+                          target={isTel ? undefined : '_blank'}
+                          rel={isTel ? undefined : 'noopener noreferrer'}
+                          className="flex min-h-[46px] items-start justify-between gap-2.5 px-3.5 py-2.5 transition-colors hover:bg-slate-800/55"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-sky-300">{portal.name}</div>
+                            <div className="mt-0.5 text-[11px] text-slate-400">
+                              {portal.coverage}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-500">{portal.note}</div>
+                          </div>
+                          {isTel ? (
+                            <Phone className="mt-1 h-4 w-4 shrink-0 text-emerald-400" />
+                          ) : (
+                            <ExternalLink className="mt-1 h-4 w-4 shrink-0 text-slate-500" />
+                          )}
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             </div>
           )}
         </div>

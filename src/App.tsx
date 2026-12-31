@@ -75,6 +75,7 @@ const INITIAL_FEED_STATUSES: FeedSourceStatus[] = [
   { id: 'cmfd', label: 'Costa Mesa Fire / EMS', coverage: 'Costa Mesa · 24h block log', status: 'idle', count: 0 },
   { id: 'cnb_traffic', label: 'Newport Beach Advisories', coverage: 'Newport Beach · Live city GIS', status: 'idle', count: 0 },
   { id: 'cnb_evac', label: 'Newport Beach Evac Zones', coverage: 'Newport Beach · Zone status', status: 'idle', count: 0 },
+  { id: 'nb_news', label: 'Patch Newport Beach News', coverage: 'Newport Beach · Safety & crash RSS', status: 'idle', count: 0 },
   { id: 'caltrans', label: 'Caltrans D12 Closures', coverage: 'Newport Beach, Costa Mesa, Irvine', status: 'idle', count: 0 },
   { id: 'nws', label: 'NWS Weather Alerts', coverage: 'Orange County (CAC059)', status: 'idle', count: 0 },
   { id: 'usgs', label: 'USGS Seismic', coverage: 'Orange County region', status: 'idle', count: 0 },
@@ -586,6 +587,7 @@ export default function App() {
               setIsPickingLocation(false);
               setIsLogModalOpen(true);
             }}
+            onOpenNbDashboard={(tab) => setNbDashboardModal({ open: true, tab })}
           />
         </section>
 
